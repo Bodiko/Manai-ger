@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/Modal";
 import { Avatar, Button, Card, Tag } from "@/components/ui";
-import { ROLE_NAMES, currentUser, freqText, members, type Chore } from "@/lib/mock-data";
+import { ROLE_NAMES, freqText, type Chore } from "@/lib/mock-data";
 import { useStore } from "@/lib/store";
 import { useToday } from "@/lib/useToday";
 import ChoreDialog from "./ChoreDialog";
@@ -13,10 +13,10 @@ type Dialog = { kind: "create"; preselect?: number } | { kind: "edit"; chore: Ch
 // Гэрийн ажил (UC10, UC11): гишүүн бүрийн ажлыг картаар харуулна.
 // Эцэг эх ажил өгч, засаж, устгана; сурагч зөвхөн харна.
 export default function ChoresView() {
-  const user = currentUser;
   const parent = user.role === "parent";
   const today = useToday();
   const store = useStore();
+  const { user, members } = store;
   const [dialog, setDialog] = useState<Dialog>(null);
 
   const family = members.filter((m) => m.familyId === user.familyId);
