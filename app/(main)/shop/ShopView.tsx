@@ -28,15 +28,34 @@ export default function ShopView() {
   const [status, setStatus] = useState<ShopFilter["status"]>("all");
   const [orderedBy, setOrderedBy] = useState<number | null>(null);
   const [found, setFound] = useState<Set<number> | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
   const filtering = q.trim() !== "" || status !== "all" || orderedBy !== null;
+
+  // Шүүлтүүр арилмагц хуучин үр дүнг хаяна — дахин хайхад өмнөх хайлтын үр дүн харагдахгүй
+  const [wasFiltering, setWasFiltering] = useState(filtering);
+  if (wasFiltering !== filtering) {
+    setWasFiltering(filtering);
+    if (!filtering) {
+      setFound(null);
+      setSearchFailed(false);
+    }
+  }
 
   useEffect(() => {
     if (!filtering) return;
     let stale = false;
     const timer = setTimeout(() => {
       findItems({ q, status, orderedBy })
-        .then((ids) => !stale && setFound(ids))
-        .catch(() => !stale && setFound(null));
+        .then((ids) => {
+          if (stale) return;
+          setFound(ids);
+          setSearchFailed(false);
+        })
+        .catch(() => {
+          if (stale) return;
+          setFound(null);
+          setSearchFailed(true);
+        });
     }, 250);
     return () => {
       stale = true;
@@ -167,8 +186,8 @@ export default function ShopView() {
         </div>
       </div>
       {filtering && (
-        <p className="-mt-2 text-[13px] text-muted" aria-live="polite">
-          {visible.length} бараа олдлоо ·{" "}
+        <p className={`-mt-2 text-[13px] ${searchFailed ? "font-semibold text-danger" : "text-muted"}`} aria-live="polite">
+          {searchFailed ? "Хайлт амжилтгүй боллоо, бүх барааг харуулж байна" : `${visible.length} бараа олдлоо`} ·{" "}
           <button type="button" onClick={clearFilters} className="font-semibold text-ink hover:underline">
             Шүүлтүүр арилгах
           </button>

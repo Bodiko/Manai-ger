@@ -9,11 +9,10 @@
 //                    бүх нэмэх / засах / устгах үйлдлийг Supabase руу бичнэ (3-р долоо хоног · Гишүүн 3).
 //                    Хэн юуг засаж устгахыг Supabase-ийн RLS шийднэ; эрхгүй бол алдааг дээд талд харуулна.
 //
+//                    Хуваарь (schedule_days, lessons), төлөвлөгөө (plans), нэр солих нь мөн Supabase-д хадгалагдана.
+//
 // Хуудсууд гишүүнийг тоон id-аар (Member.id: number) танина. Supabase-д гишүүний id нь uuid тул
 // энэ файл uuid бүрт дотоод тоон id өгч, бичих үед буцааж uuid болгоно — хуудсуудыг өөрчлөх шаардлагагүй.
-//
-// TODO(Гишүүн 3, 4-р долоо хоног): хуваарь (schedules), төлөвлөгөө (plans), нэр солих нь
-// Supabase горимд одоогоор зөвхөн хуудсан дээр хадгалагдана.
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -96,6 +95,16 @@ const hm = (iso: string | null) => {
   const d = new Date(iso);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
+/** Postgres-ийн "08:30:00" → "08:30" */
+const t5 = (t: string | null) => (t ? t.slice(0, 5) : "");
+
+type ScheduleRow = { member_id: string; weekday: number; place: db.Place; start_time: string | null; end_time: string | null };
+type LessonRow = { member_id: string; weekday: number; start_time: string; end_time: string; name: string; room: string | null; teacher: string | null };
+type PlanRow = { id: number; member_id: string; plan_date: string; from_time: string; to_time: string | null; text: string };
+
+/** Хуудсуудын place "off" ↔ өгөгдлийн сангийн "rest" */
+const toPlace = (p: DaySchedule["place"]): db.Place => (p === "off" ? "rest" : p);
+
 const contains = (text: string, q: string) => text.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase());
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -167,7 +176,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const [family, familyChores, shop, done] = await Promise.all([
+      // schedule_days, lessons, plans-ийн RLS гэр бүлийнхээ мөрийг л буцаана
+      const [family, familyChores, shop, done, sched, lessonRes, planRes] = await Promise.all([
         db.getFamilyMembers(client),
         db.getFamilyChores(client),
         db.getShopping(client, true),
@@ -176,8 +186,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           .select("chore_id, done_date, done_by, photo_path")
           .gte("done_date", toISODate(addDays(today, -1)))
           .lte("done_date", toISODate(addDays(today, DONE_RANGE_DAYS))),
+        client.from("schedule_days").select("member_id, weekday, place, start_time, end_time"),
+        client.from("lessons").select("member_id, weekday, start_time, end_time, name, room, teacher").order("start_time"),
+        client
+          .from("plans")
+          .select("id, member_id, plan_date, from_time, to_time, text")
+          .gte("plan_date", toISODate(addDays(today, -1)))
+          .order("plan_date")
+          .order("from_time"),
       ]);
-      if (done.error) throw new db.DbError(done.error.message, done.error.code);
+      for (const res of [done, sched, lessonRes, planRes]) {
+        if (res.error) throw new db.DbError(res.error.message, res.error.code);
+      }
 
       const doneMap: Record<string, number> = {};
       const photoPaths: Record<string, string> = {};
@@ -190,7 +210,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       const urls = await getPhotoUrls(client, Object.values(photoPaths));
 
+      const lessonsOf = new Map<string, LessonRow[]>();
+      for (const l of lessonRes.data as LessonRow[]) {
+        const key = `${l.member_id}|${l.weekday}`;
+        lessonsOf.set(key, [...(lessonsOf.get(key) ?? []), l]);
+      }
+      const week: Record<number, Record<number, DaySchedule>> = {};
+      for (const s of sched.data as ScheduleRow[]) {
+        const m = num(s.member_id)!;
+        const start = t5(s.start_time);
+        const end = t5(s.end_time);
+        const day: DaySchedule =
+          s.place === "rest"
+            ? { place: "off" }
+            : s.place === "work"
+              ? { place: "work", start, end }
+              : {
+                  place: "school", start, end,
+                  lessons: (lessonsOf.get(`${s.member_id}|${s.weekday}`) ?? []).map((l) => ({
+                    name: l.name, start: t5(l.start_time), end: t5(l.end_time), room: l.room ?? "", teacher: l.teacher ?? "",
+                  })),
+                };
+        week[m] = { ...week[m], [s.weekday]: day };
+      }
+      const livePlans: Plan[] = (planRes.data as PlanRow[]).flatMap((p) => {
+        const off = offsetFromISO(p.plan_date, today);
+        return off === null ? [] : [{ id: p.id, memberId: num(p.member_id)!, dayOffset: off, from: t5(p.from_time), to: t5(p.to_time), text: p.text }];
+      });
+
       setLiveUser(meMember);
+      setSchedules(week);
+      setPlans(livePlans);
       setMembers(
         family.map((m) => ({
           id: num(m.id)!, username: m.id === me.id ? me.username : "", name: m.name, role: m.role,
@@ -290,19 +340,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     clearError: () => setError(""),
     user, members, schedules, plans,
     memberName: (id) => members.find((m) => m.id === id)?.name ?? "—",
+    // Хуваарь, төлөвлөгөө, нэр: хуудсан дээр шууд өөрчлөөд, Supabase горимд хадгалж дахин уншина.
     rename(name) {
       setMembers((prev) => prev.map((m) => m.id === user.id ? { ...m, name } : m));
-      if (live) setLiveUser((prev) => ({ ...prev, name }));
+      if (!live) return;
+      setLiveUser((prev) => ({ ...prev, name }));
+      const id = toUuid(user.id)!;
+      run(async () => {
+        const rows = db.unwrap<{ id: number }[]>(await sb().from("profiles").update({ name: name.trim() }).eq("id", id).select("id"));
+        if (rows.length === 0) throw new Error("Нэрийг хадгалж чадсангүй.");
+      });
     },
     saveDay(weekday, day) {
       setSchedules((prev) => ({ ...prev, [user.id]: { ...prev[user.id], [weekday]: day } }));
+      if (!live) return;
+      const memberId = toUuid(user.id)!;
+      const wd = weekday as db.Weekday;
+      run(async () => {
+        await db.saveScheduleDay(sb(), {
+          memberId, weekday: wd, place: toPlace(day.place),
+          start: day.place === "off" ? undefined : day.start,
+          end: day.place === "off" ? undefined : day.end,
+        });
+        // Хичээлүүдийг бүхэлд нь сольно (зөвхөн сургуулийн өдөрт үлдэнэ)
+        db.unwrap(await sb().from("lessons").delete().eq("member_id", memberId).eq("weekday", wd));
+        if (day.place === "school" && day.lessons.length > 0) {
+          db.unwrap(
+            await sb().from("lessons").insert(
+              day.lessons.map((l) => ({
+                member_id: memberId, weekday: wd, start_time: l.start, end_time: l.end,
+                name: l.name.trim(), room: l.room.trim() || null, teacher: l.teacher.trim() || null,
+              })),
+            ),
+          );
+        }
+      });
     },
     addPlan(plan) {
       const added = { ...plan, id: ++nextId.current, memberId: user.id };
       setPlans((prev) => [...prev, added]);
+      if (!live) return;
+      const memberId = toUuid(user.id)!;
+      run(() => db.addPlan(sb(), { memberId, date: dateOf(plan.dayOffset), from: plan.from, to: plan.to || undefined, text: plan.text }));
     },
     deletePlan(id) {
       setPlans((prev) => prev.filter((p) => p.id !== id || p.memberId !== user.id));
+      if (!live) return;
+      run(async () => {
+        const rows = db.unwrap<{ id: number }[]>(await sb().from("plans").delete().eq("id", id).select("id"));
+        if (rows.length === 0) throw new Error("Төлөвлөгөөг устгаж чадсангүй.");
+      });
     },
     chores,
     doneBy,
