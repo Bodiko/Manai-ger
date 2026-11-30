@@ -13,7 +13,7 @@
 
 > Шалгасан: `manaiger` Supabase төсөл дээр `08` → **Success**, `09` → бүх шалгалт давсан
 > (2026-11-30). ROLLBACK-ийн дараа өгөгдөл өөрчлөгдөөгүйг шалгасан.
-> TypeScript файлуудыг `tsc`-ээр шалгаагүй — Гишүүн 3 `npm run build` хийж үзнэ үү.
+> `npm run build` (Next.js 16.4.6) амжилттай, дараа нь `tsc --noEmit` алдаагүй, `eslint lib/db/search.ts lib/db/storage.ts` алдаагүй.
 
 ---
 
