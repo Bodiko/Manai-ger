@@ -2,6 +2,7 @@
 // .env.local-д Supabase-ийн түлхүүр байвал Supabase-ээр, байхгүй бол lib/mock-data.ts-ийн
 // туршилтын хэрэглэгчдээр ажиллана. Хоёулаа supabase/04_seed.sql-тэй ижил нэр, PIN-тэй.
 
+import { rememberDemoMember } from "@/lib/demo-member";
 import { setFirstPin } from "@/app/(auth)/login/actions";
 import { USE_MOCK, toEmail, toPassword } from "@/lib/auth-shared";
 import { DEMO_PIN, findMemberByUsername, type Role } from "@/lib/mock-data";
@@ -35,6 +36,7 @@ export async function login(username: string, pin: string): Promise<AuthResult> 
   if (USE_MOCK) {
     const m = findMemberByUsername(username);
     if (!m || !m.hasPin || pin !== DEMO_PIN) return { ok: false, error: WRONG_PIN };
+    rememberDemoMember(m);
     return { ok: true, role: m.role };
   }
   const { data, error } = await createClient().auth.signInWithPassword({
@@ -51,6 +53,7 @@ export async function createPin(username: string, pin: string): Promise<AuthResu
   if (USE_MOCK) {
     const m = findMemberByUsername(username);
     if (!m) return { ok: false, error: "Ийм нэртэй бүртгэл олдсонгүй." };
+    rememberDemoMember(m);
     return { ok: true, role: m.role };
   }
   const saved = await setFirstPin(username, pin);

@@ -33,9 +33,18 @@ export type ShoppingItem = {
 
 export type Plan = { id: number; memberId: number; dayOffset: number; from: string; to: string; text: string };
 
+export type SchoolLesson = { name: string; start: string; end: string; room: string; teacher: string };
+
 export type DaySchedule =
   | { place: "off" }
-  | { place: "work" | "school"; start: string; end: string; lessons?: number };
+  | { place: "work"; start: string; end: string }
+  | { place: "school"; start: string; end: string; lessons: SchoolLesson[] };
+
+export function finishTime(day?: DaySchedule) {
+  if (!day || day.place === "off") return "";
+  if (day.end || day.place === "work") return day.end;
+  return day.lessons.reduce((last, lesson) => lesson.end > last ? lesson.end : last, "");
+}
 
 export const families = [
   { id: 1, name: "Батын гэр" },
@@ -89,11 +98,27 @@ const workWeek: Record<number, DaySchedule> = {
   7: { place: "off" },
 };
 const schoolWeek: Record<number, DaySchedule> = {
-  1: { place: "school", start: "08:30", end: "13:30", lessons: 6 },
-  2: { place: "school", start: "08:30", end: "12:40", lessons: 5 },
-  3: { place: "school", start: "08:30", end: "13:30", lessons: 6 },
-  4: { place: "school", start: "08:30", end: "12:40", lessons: 5 },
-  5: { place: "school", start: "08:30", end: "11:50", lessons: 4 },
+  1: { place: "school", start: "08:00", end: "", lessons: [
+    { name: "Математик", start: "08:00", end: "09:20", room: "301", teacher: "Сарнай" },
+    { name: "Монгол хэл", start: "09:30", end: "10:50", room: "204", teacher: "Оюун" },
+    { name: "Англи хэл", start: "11:00", end: "12:20", room: "112", teacher: "Болд" },
+  ] },
+  2: { place: "school", start: "08:00", end: "", lessons: [
+    { name: "Физик", start: "08:00", end: "09:20", room: "305", teacher: "Ганбаатар" },
+    { name: "Түүх", start: "09:30", end: "10:50", room: "210", teacher: "Нармандах" },
+  ] },
+  3: { place: "school", start: "08:00", end: "", lessons: [
+    { name: "Математик", start: "08:00", end: "09:20", room: "301", teacher: "Сарнай" },
+    { name: "Биологи", start: "09:30", end: "10:50", room: "308", teacher: "Цэцэг" },
+    { name: "Биеийн тамир", start: "11:00", end: "12:20", room: "Заал", teacher: "Батзориг" },
+  ] },
+  4: { place: "school", start: "08:00", end: "", lessons: [
+    { name: "Хими", start: "08:00", end: "09:20", room: "306", teacher: "Мөнхзул" },
+  ] },
+  5: { place: "school", start: "08:00", end: "", lessons: [
+    { name: "Англи хэл", start: "08:00", end: "09:20", room: "112", teacher: "Болд" },
+    { name: "Мэдээлэл зүй", start: "09:30", end: "10:50", room: "401", teacher: "Энхжаргал" },
+  ] },
   6: { place: "off" },
 };
 

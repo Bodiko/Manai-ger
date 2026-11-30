@@ -5,12 +5,29 @@
 // TODO(Гишүүн 2, 3): энэ файлын функц бүрийг Supabase-ийн уншилт/бичилтээр солино
 //   chores, chore_days, chore_done, shopping хүснэгтүүд.
 
-import { createContext, useContext, useRef, useState } from "react";
-import { chores as initialChores, shopping as initialShopping, type Chore, type ShoppingItem } from "@/lib/mock-data";
+import { createContext, useContext, useRef, useState, useSyncExternalStore } from "react";
+import {
+  chores as initialChores, shopping as initialShopping, schedules as initialSchedules,
+  plans as initialPlans, members as initialMembers, currentUser, type Member, type Plan,
+  type DaySchedule, type Chore, type ShoppingItem,
+} from "@/lib/mock-data";
+import { readDemoMember } from "@/lib/demo-member";
+
+const subscribeToLogin = () => () => {};
+const serverMember = () => currentUser;
 
 export type ChoreInput = Pick<Chore, "title" | "mode" | "days" | "onceOffset">;
 
 type Store = {
+  user: Member;
+  members: Member[];
+  memberName: (id: number | null) => string;
+  schedules: typeof initialSchedules;
+  plans: Plan[];
+  rename: (name: string) => void;
+  saveDay: (weekday: number, day: DaySchedule) => void;
+  addPlan: (plan: Omit<Plan, "id" | "memberId">) => void;
+  deletePlan: (id: number) => void;
   chores: Chore[];
   /** `${choreId}|${dayOffset}` → хийсэн гишүүний id */
   doneBy: Record<string, number>;
@@ -33,7 +50,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [doneBy, setDoneBy] = useState<Record<string, number>>({ "14|0": 2 });
   const [items, setItems] = useState<ShoppingItem[]>(initialShopping);
 
+  const signedIn = useSyncExternalStore(subscribeToLogin, readDemoMember, serverMember);
+  const [members, setMembers] = useState(initialMembers);
+  const user = members.find((m) => m.id === signedIn.id) ?? signedIn;
+  const [schedules, setSchedules] = useState(initialSchedules);
+  const [plans, setPlans] = useState(initialPlans);
+
   const store: Store = {
+    user, members, schedules, plans,
+    memberName: (id) => members.find((m) => m.id === id)?.name ?? "—",
+    rename(name) {
+      setMembers((prev) => prev.map((m) => m.id === user.id ? { ...m, name } : m));
+    },
+    saveDay(weekday, day) {
+      setSchedules((prev) => ({ ...prev, [user.id]: { ...prev[user.id], [weekday]: day } }));
+    },
+    addPlan(plan) {
+      const added = { ...plan, id: ++nextId.current, memberId: user.id };
+      setPlans((prev) => [...prev, added]);
+    },
+    deletePlan(id) {
+      setPlans((prev) => prev.filter((p) => p.id !== id || p.memberId !== user.id));
+    },
     chores,
     doneBy,
     items,
