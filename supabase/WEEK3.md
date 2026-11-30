@@ -99,6 +99,10 @@ await toggleChoreDoneWithPhoto(sb, choreId, date, !!c.photoPath);
 
 * Админ гишүүн устгахад (Дүрэм 16) түүний avatar файлыг Storage-оос устгах —
   service_role-той server action дээр `storage.from("avatars").remove(...)`.
-* `07_week2_test.sql` нь seed-ийн огноог «өнөөдөр» гэж үздэг тул seed ажилласан өдрөөс хойш
-  унах магадлалтай (одоо `chore_done` 2026-11-23-ны огноотой). `09`-ийн эхэнд байгаа шиг
-  «Бэлтгэл» блок нэмэхийг зөвлөж байна.
+
+## 6. `07_week2_test.sql` засвар
+
+Seed-ийн огноо seed ажилласан өдрөөр (2026-11-23) хадгалагдсан тул 2-р долоо хоногийн тест
+дараагийн өдрүүдэд `chores_for_day(маргааш)` дээр унаж байсан. Эхэнд нь «Бэлтгэл» блок нэмж,
+seed-ийн бүх огноог (`chores.once_date`, `chore_done.done_date`, `plans.plan_date`) өнөөдөр рүү
+ижил хоногоор шилжүүлдэг болгосон (ROLLBACK). `manaiger` дээр дахин ажиллуулахад бүх шалгалт давсан.
