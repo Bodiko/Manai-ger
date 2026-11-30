@@ -7,6 +7,20 @@
 
 begin;
 
+-- ---------------------------------------------------------------------
+-- Бэлтгэл: 04_seed.sql огноог «current_date»-ээр (seed ажилласан өдрөөр) хадгалсан.
+-- Тест өдөр бүр ажиллахын тулд seed-ийн бүх огноог өнөөдөр рүү ижил хоногоор шилжүүлнэ.
+-- Шилжүүлэх хоног = өнөөдөр − seed ажилласан өдөр (chores.id = 1 үүссэн өдөр). ROLLBACK хийгдэнэ.
+-- ---------------------------------------------------------------------
+do $$
+declare
+  d int := current_date - (select created_at::date from public.chores where id = 1);
+begin
+  update public.chores     set once_date = once_date + d where once_date is not null;
+  update public.chore_done set done_date = done_date + d;
+  update public.plans      set plan_date = plan_date + d;
+end $$;
+
 -- =====================================================================
 -- А. Түвшин (хүүхэд, Батын гэр) — УНШИХ
 -- =====================================================================
