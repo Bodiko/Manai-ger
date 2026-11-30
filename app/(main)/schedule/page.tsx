@@ -1,5 +1,7 @@
-import ComingSoon from "@/components/ComingSoon";
+import type { Metadata } from "next";
+import ScheduleView from "./ScheduleView";
 
+export const metadata: Metadata = { title: "Хуваарь · Манай гэр" };
 export default function SchedulePage() {
-  return <ComingSoon title="Хуваарь" week={3} what="Сонгосон гарагт гэрийнхэн хэзээ тарах вэ" />;
+  return <ScheduleView />;
 }
