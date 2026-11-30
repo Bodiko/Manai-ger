@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import LogoutButton from "@/components/LogoutButton";
 import { Avatar } from "@/components/ui";
 import type { Member } from "@/lib/mock-data";
 
@@ -48,6 +49,7 @@ export default function AppHeader({ user, shopCount }: { user: Member; shopCount
         <div className="flex items-center gap-2 font-semibold">
           <Avatar name={user.name} />
           <span className="hidden sm:inline">{user.name}</span>
+          <LogoutButton className="ml-1 hidden whitespace-nowrap rounded-md border border-line px-2.5 py-1 text-[13px] font-semibold text-muted hover:bg-bg hover:text-ink disabled:opacity-50 md:block" />
         </div>
       </div>
     </header>

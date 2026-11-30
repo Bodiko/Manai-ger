@@ -3,7 +3,7 @@ import { StoreProvider } from "@/lib/store";
 
 // Нэвтэрсэн гишүүний бүх хуудсанд нийтлэг: дээд цэс + голын багана.
 // StoreProvider нь хуудсууд хооронд жишээ өгөгдлийг хуваалцана.
-// TODO(Гишүүн 3): нэвтрээгүй бол /login руу шилжүүлнэ.
+// Нэвтрээгүй бол proxy.ts /login руу шилжүүлнэ.
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   return (
     <StoreProvider>
