@@ -173,7 +173,7 @@ function fail(error: NonNullable<PgError>): never {
   throw new DbError(error.message, error.code);
 }
 
-function unwrap<T>(res: { data: unknown; error: PgError }): T {
+export function unwrap<T>(res: { data: unknown; error: PgError }): T {
   if (res.error) fail(res.error);
   return res.data as T;
 }

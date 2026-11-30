@@ -34,7 +34,18 @@ export default function ChoresView() {
   const [memberFilter, setMemberFilter] = useState<ChoreFilter["memberId"]>(null);
   const [modeFilter, setModeFilter] = useState<ChoreFilter["mode"]>(null);
   const [found, setFound] = useState<Set<number> | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
   const filtering = q.trim() !== "" || memberFilter !== null || modeFilter !== null;
+
+  // Шүүлтүүр арилмагц хуучин үр дүнг хаяна — дахин хайхад өмнөх хайлтын үр дүн харагдахгүй
+  const [wasFiltering, setWasFiltering] = useState(filtering);
+  if (wasFiltering !== filtering) {
+    setWasFiltering(filtering);
+    if (!filtering) {
+      setFound(null);
+      setSearchFailed(false);
+    }
+  }
 
   useEffect(() => {
     if (!filtering) return;
@@ -42,8 +53,16 @@ export default function ChoresView() {
     // Бичиж байх үед хүсэлт бүрт биш, 250 мс зогссоны дараа хайна
     const timer = setTimeout(() => {
       findChores({ q, memberId: memberFilter, mode: modeFilter })
-        .then((ids) => !stale && setFound(ids))
-        .catch(() => !stale && setFound(null));
+        .then((ids) => {
+          if (stale) return;
+          setFound(ids);
+          setSearchFailed(false);
+        })
+        .catch(() => {
+          if (stale) return;
+          setFound(null);
+          setSearchFailed(true);
+        });
     }, 250);
     return () => {
       stale = true;
@@ -155,8 +174,8 @@ export default function ChoresView() {
           </div>
         </form>
         {filtering && (
-          <p className="mt-3 text-[13px] text-muted" aria-live="polite">
-            {visibleChores.length} ажил олдлоо ·{" "}
+          <p className={`mt-3 text-[13px] ${searchFailed ? "font-semibold text-danger" : "text-muted"}`} aria-live="polite">
+            {searchFailed ? "Хайлт амжилтгүй боллоо, бүх ажлыг харуулж байна" : `${visibleChores.length} ажил олдлоо`} ·{" "}
             <button type="button" onClick={clearFilters} className="font-semibold text-ink hover:underline">
               Шүүлтүүр арилгах
             </button>
