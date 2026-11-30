@@ -1,17 +1,19 @@
 "use client";
 
+import PlanDialog from "@/components/PlanDialog";
 import Link from "next/link";
 import { useState } from "react";
 import { Avatar, Card, CardTitle, Tag } from "@/components/ui";
-import { WEEKDAYS, WEEKDAYS_SHORT, choresOn, currentUser, memberName, plans, weekdayOf } from "@/lib/mock-data";
+import { WEEKDAYS, WEEKDAYS_SHORT, choresOn, weekdayOf } from "@/lib/mock-data";
 import { useStore } from "@/lib/store";
 import { addDays, nowHM, useToday } from "@/lib/useToday";
 
 export default function HomeView() {
   const today = useToday();
-  const user = currentUser;
+  const [addingPlan, setAddingPlan] = useState(false);
   const [offset, setOffset] = useState(0);
   const store = useStore();
+  const { user, memberName, plans } = store;
 
   if (!today) return <div className="h-96" aria-busy="true" />;
 
@@ -155,10 +157,10 @@ export default function HomeView() {
                 </li>
               ))}
             </ul>
-            {/* TODO(3-р долоо хоног): "Тарсны дараах ажил нэмэх" цонх */}
-            <Link href="/profile" className="mt-1 inline-block text-[13px] font-semibold hover:underline">
-              + Тарсны дараах ажил
-            </Link>
+            <button type="button" onClick={() => setAddingPlan(true)} className="mt-1 inline-block text-[13px] font-semibold hover:underline">
+              + Тарсны дараах ажил нэмэх
+            </button>
+            {addingPlan && <PlanDialog today={today} offset={offset} onClose={() => setAddingPlan(false)} />}
           </Card>
         </div>
       </div>
