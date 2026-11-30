@@ -10,3 +10,7 @@ export function rememberDemoMember(member: Member) {
 export function readDemoMember() {
   return (USE_MOCK && findMemberByUsername(sessionStorage.getItem(key) ?? "")) || currentUser;
 }
+
+export function forgetDemoMember() {
+  sessionStorage.removeItem(key);
+}

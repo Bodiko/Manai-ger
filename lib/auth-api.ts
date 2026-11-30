@@ -2,7 +2,7 @@
 // .env.local-д Supabase-ийн түлхүүр байвал Supabase-ээр, байхгүй бол lib/mock-data.ts-ийн
 // туршилтын хэрэглэгчдээр ажиллана. Хоёулаа supabase/04_seed.sql-тэй ижил нэр, PIN-тэй.
 
-import { rememberDemoMember } from "@/lib/demo-member";
+import { forgetDemoMember, rememberDemoMember } from "@/lib/demo-member";
 import { setFirstPin } from "@/app/(auth)/login/actions";
 import { USE_MOCK, toEmail, toPassword } from "@/lib/auth-shared";
 import { DEMO_PIN, findMemberByUsername, type Role } from "@/lib/mock-data";
@@ -59,4 +59,13 @@ export async function createPin(username: string, pin: string): Promise<AuthResu
   const saved = await setFirstPin(username, pin);
   if (!saved.ok) return saved;
   return login(username, pin);
+}
+
+/** Гарах: Supabase-ийн session-ийг (эсвэл жишээ горимын гишүүнийг) устгана. */
+export async function logout(): Promise<void> {
+  if (USE_MOCK) {
+    forgetDemoMember();
+    return;
+  }
+  await createClient().auth.signOut();
 }

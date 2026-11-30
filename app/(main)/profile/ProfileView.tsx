@@ -6,7 +6,7 @@ import PlanDialog from "@/components/PlanDialog";
 import DayDialog from "./DayDialog";
 import { useStore } from "@/lib/store";
 import { addDays, toISODate, useToday } from "@/lib/useToday";
-import Link from "next/link";
+import LogoutButton from "@/components/LogoutButton";
 import { Avatar, Button, Card, CardTitle, Field, buttonClass } from "@/components/ui";
 import { ROLE_NAMES, WEEKDAYS, familyName, finishTime, type Plan } from "@/lib/mock-data";
 
@@ -35,10 +35,7 @@ export default function ProfileView() {
           <Button variant="secondary" type="button" onClick={() => setDialog({ kind: "name" })}>
             Нэр засах
           </Button>
-          {/* TODO(Гишүүн 3): session-оос гаргана */}
-          <Link href="/login" className={buttonClass("secondary")}>
-            Гарах
-          </Link>
+          <LogoutButton className={buttonClass("secondary")} />
         </div>
       </Card>
 
