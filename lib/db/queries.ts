@@ -337,6 +337,52 @@ export async function setShoppingGot(sb: SupabaseClient, id: number, got: boolea
   unwrap(await sb.from("shopping").update({ got }).eq("id", id));
 }
 
+/* ================================================================== */
+/*  ЗАСАХ, УСТГАХ (3-р долоо хоног · Гишүүн 3)                         */
+/*  Хэн юуг засаж, устгах эрхтэйг RLS шийднэ. RLS татгалзсан устгалт    */
+/*  алдаа буцаадаггүй (0 мөр) тул устгасан мөрийн тоог шалгаж мэдэгдэнэ. */
+/* ================================================================== */
+
+export type ChoreUpdate = {
+  title: string;
+  memberId: string | null; // null → «Хэн ч хийж болно»
+  mode: ChoreMode;
+  onceDate?: ISODate;
+  weekdays?: Weekday[];
+};
+
+/** Гэрийн ажил засах (зөвхөн эцэг эх, өөрийн гэр бүлийнх) — supabase/10_week3_update_chore.sql */
+export async function updateChore(sb: SupabaseClient, id: number, c: ChoreUpdate): Promise<void> {
+  unwrap(
+    await sb.rpc("update_chore", {
+      p_id: id,
+      p_title: c.title,
+      p_member_id: c.memberId,
+      p_mode: c.mode,
+      p_once_date: c.onceDate ?? null,
+      p_weekdays: c.weekdays ?? null,
+    }),
+  );
+}
+
+/** Гэрийн ажил устгах (зөвхөн эцэг эх). Хийсэн тэмдэглэлүүд нь хамт устна. */
+export async function deleteChore(sb: SupabaseClient, id: number): Promise<void> {
+  const rows = unwrap<{ id: number }[]>(await sb.from("chores").delete().eq("id", id).select("id"));
+  if (rows.length === 0) throw new DbError("Гэрийн ажлыг зөвхөн эцэг эх устгана", "42501");
+}
+
+/** Захиалга устгах (захисан хүн эсвэл эцэг эх). */
+export async function deleteShoppingItem(sb: SupabaseClient, id: number): Promise<void> {
+  const rows = unwrap<{ id: number }[]>(await sb.from("shopping").delete().eq("id", id).select("id"));
+  if (rows.length === 0) throw new DbError("Захиалгыг зөвхөн захисан хүн эсвэл эцэг эх устгана", "42501");
+}
+
+/** «Авсныг цэвэрлэх»: авсан барааг устгана. Устгасан тоог буцаана (эрхгүй мөр алгасагдана). */
+export async function clearGotShopping(sb: SupabaseClient): Promise<number> {
+  const rows = unwrap<{ id: number }[]>(await sb.from("shopping").delete().eq("got", true).select("id"));
+  return rows.length;
+}
+
 export type NewPlan = { memberId: string; date: ISODate; from: HHMM; to?: HHMM; text: string };
 
 /** Тарсны дараах ажил нэмэх (өөртөө, эсвэл анх нэвтрээгүй гэр бүлийн гишүүнд). Дүрэм 13. */

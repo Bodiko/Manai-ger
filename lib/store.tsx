@@ -1,24 +1,62 @@
 "use client";
 
-// Хуудсууд хооронд хуваалцах ЖИШЭЭ төлөв (гэрийн ажил, хийсэн тэмдэглэл, захиалга).
-// Хуудас дахин ачаалахад анхны жишээ өгөгдөл рүү буцна.
-// TODO(Гишүүн 2, 3): энэ файлын функц бүрийг Supabase-ийн уншилт/бичилтээр солино
-//   chores, chore_days, chore_done, shopping хүснэгтүүд.
+// Хуудсууд хооронд хуваалцах төлөв.
+//
+// Хоёр горимтой (lib/auth-shared.ts → USE_MOCK):
+//   • Жишээ горим  — .env.local-д Supabase-ийн түлхүүр байхгүй үед. lib/mock-data.ts-ийн өгөгдөл,
+//                    хуудас дахин ачаалахад анхны төлөвт буцна.
+//   • Supabase горим — гэрийн ажил, хийсэн тэмдэглэл, ажлын зураг, захиалгыг Supabase-ээс уншиж,
+//                    бүх нэмэх / засах / устгах үйлдлийг Supabase руу бичнэ (3-р долоо хоног · Гишүүн 3).
+//                    Хэн юуг засаж устгахыг Supabase-ийн RLS шийднэ; эрхгүй бол алдааг дээд талд харуулна.
+//
+// Хуудсууд гишүүнийг тоон id-аар (Member.id: number) танина. Supabase-д гишүүний id нь uuid тул
+// энэ файл uuid бүрт дотоод тоон id өгч, бичих үед буцааж uuid болгоно — хуудсуудыг өөрчлөх шаардлагагүй.
+//
+// TODO(Гишүүн 3, 4-р долоо хоног): хуваарь (schedules), төлөвлөгөө (plans), нэр солих нь
+// Supabase горимд одоогоор зөвхөн хуудсан дээр хадгалагдана.
 
-import { createContext, useContext, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { USE_MOCK } from "@/lib/auth-shared";
+import * as db from "@/lib/db/queries";
+import { searchChores, searchShopping } from "@/lib/db/search";
+import { getPhotoUrls, removeChorePhoto, toggleChoreDoneWithPhoto, uploadChorePhoto } from "@/lib/db/storage";
+import { readDemoMember } from "@/lib/demo-member";
 import {
   chores as initialChores, shopping as initialShopping, schedules as initialSchedules,
   plans as initialPlans, members as initialMembers, currentUser, type Member, type Plan,
   type DaySchedule, type Chore, type ShoppingItem,
 } from "@/lib/mock-data";
-import { readDemoMember } from "@/lib/demo-member";
+import { createClient } from "@/lib/supabase/client";
+import { addDays, offsetFromISO, toISODate } from "@/lib/useToday";
 
 const subscribeToLogin = () => () => {};
 const serverMember = () => currentUser;
 
+/** Supabase горимд хэрэглэгч уншигдаж дуустал харуулах хоосон гишүүн. */
+const loadingUser: Member = { id: 0, username: "", name: "", role: "child", familyId: null, hasPin: true };
+
+/** Хийсэн хүн нь устгагдсан (done_by = null) тэмдэглэл: хийгдсэн хэвээр, нэр нь «—». */
+const UNKNOWN_MEMBER = -1;
+
+/** Хийсэн тэмдэглэлийг хэдэн өдрийн хүрээнд уншихыг (Нүүр хуудас 7 хоног харуулна). */
+const DONE_RANGE_DAYS = 7;
+
 export type ChoreInput = Pick<Chore, "title" | "mode" | "days" | "onceOffset">;
 
+/** Гэрийн ажлын хайлт, шүүлтүүр (Гэрийн ажил хуудас). memberId = "none" → хуваарилаагүй. */
+export type ChoreFilter = { q: string; memberId: number | "none" | null; mode: Chore["mode"] | null };
+/** Захиалгын хайлт, шүүлтүүр (Захиалга хуудас). */
+export type ShopFilter = { q: string; status: "all" | "pending" | "got"; orderedBy: number | null };
+
 type Store = {
+  /** true = Supabase-тэй холбогдсон, false = жишээ өгөгдөл */
+  live: boolean;
+  loading: boolean;
+  /** Сүүлийн алдааны мессеж (хоосон бол алдаагүй) */
+  error: string;
+  clearError: () => void;
+
   user: Member;
   members: Member[];
   memberName: (id: number | null) => string;
@@ -31,36 +69,230 @@ type Store = {
   chores: Chore[];
   /** `${choreId}|${dayOffset}` → хийсэн гишүүний id */
   doneBy: Record<string, number>;
+  /** `${choreId}|${dayOffset}` → хийсэн ажлын зургийн түр URL (Supabase горимд) */
+  photos: Record<string, string>;
   items: ShoppingItem[];
   addChores: (input: ChoreInput, memberIds: number[]) => void;
   updateChore: (id: number, input: ChoreInput & { memberId: number | null }) => void;
   deleteChore: (id: number) => void;
   toggleDone: (choreId: number, dayOffset: number, by: number) => void;
+  uploadPhoto: (choreId: number, dayOffset: number, file: File) => void;
+  removePhoto: (choreId: number, dayOffset: number) => void;
   addItem: (text: string, qty: string, by: number) => void;
   toggleGot: (id: number, by: number, at: string) => void;
   deleteItem: (id: number) => void;
   clearGot: () => void;
+  /** Шүүлтүүрт тохирох гэрийн ажлын id-ууд */
+  findChores: (f: ChoreFilter) => Promise<Set<number>>;
+  /** Шүүлтүүрт тохирох захиалгын id-ууд */
+  findItems: (f: ShopFilter) => Promise<Set<number>>;
 };
 
 const StoreContext = createContext<Store | null>(null);
 
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const hm = (iso: string | null) => {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+const contains = (text: string, q: string) => text.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase());
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const live = !USE_MOCK;
+  const router = useRouter();
   const nextId = useRef(1000);
-  const [chores, setChores] = useState<Chore[]>(initialChores);
-  const [doneBy, setDoneBy] = useState<Record<string, number>>({ "14|0": 2 });
-  const [items, setItems] = useState<ShoppingItem[]>(initialShopping);
+
+  const [chores, setChores] = useState<Chore[]>(live ? [] : initialChores);
+  const [doneBy, setDoneBy] = useState<Record<string, number>>(live ? {} : { "14|0": 2 });
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [items, setItems] = useState<ShoppingItem[]>(live ? [] : initialShopping);
+  const [members, setMembers] = useState<Member[]>(live ? [] : initialMembers);
+  const [liveUser, setLiveUser] = useState<Member>(loadingUser);
+  const [loading, setLoading] = useState(live);
+  const [error, setError] = useState("");
 
   const signedIn = useSyncExternalStore(subscribeToLogin, readDemoMember, serverMember);
-  const [members, setMembers] = useState(initialMembers);
-  const user = members.find((m) => m.id === signedIn.id) ?? signedIn;
-  const [schedules, setSchedules] = useState(initialSchedules);
-  const [plans, setPlans] = useState(initialPlans);
+  const user = live ? liveUser : (members.find((m) => m.id === signedIn.id) ?? signedIn);
+  const [schedules, setSchedules] = useState<typeof initialSchedules>(live ? {} : initialSchedules);
+  const [plans, setPlans] = useState<Plan[]>(live ? [] : initialPlans);
+
+  /* ---------------- Supabase горим: uuid ↔ дотоод тоон id ---------------- */
+  const sbRef = useRef<ReturnType<typeof createClient> | null>(null);
+  const numOf = useRef(new Map<string, number>());
+  const uuidOf = useRef(new Map<number, string>());
+  /** Хийсэн тэмдэглэлийн огноог тооцох «өнөөдөр» (хөтчийн цагаар, сүүлийн уншилтын үеийнх) */
+  const todayRef = useRef<Date | null>(null);
+
+  const sb = () => (sbRef.current ??= createClient());
+  const toUuid = (n: number | null) => {
+    if (n === null) return null;
+    const u = uuidOf.current.get(n);
+    if (!u) throw new Error("Гишүүн олдсонгүй. Хуудсаа дахин ачаална уу.");
+    return u;
+  };
+  const dateOf = (offset: number) => toISODate(addDays(todayRef.current ?? new Date(), offset));
+
+  /** Supabase-ээс бүх өгөгдлийг дахин уншина. */
+  const reload = useCallback(async () => {
+    const client = (sbRef.current ??= createClient());
+    const today = addDays(new Date(), 0);
+    todayRef.current = today;
+    const num = (uuid: string | null): number | null => {
+      if (!uuid) return null;
+      let n = numOf.current.get(uuid);
+      if (n === undefined) {
+        n = numOf.current.size + 1;
+        numOf.current.set(uuid, n);
+        uuidOf.current.set(n, uuid);
+      }
+      return n;
+    };
+    try {
+      // Нэвтрээгүй бол /login руу (нэвтрээгүй хүн me() функцийг дуудах эрхгүй)
+      const { data: session } = await client.auth.getSession();
+      const me = session.session ? await db.getMe(client) : null;
+      if (!me) {
+        router.replace("/login");
+        return;
+      }
+      const meMember: Member = {
+        id: num(me.id)!, username: me.username, name: me.name, role: me.role,
+        familyId: me.familyId, hasPin: me.pinSet,
+      };
+      if (!me.familyId) {
+        // Админ гэр бүлгүй тул гэрийн ажил, захиалгыг ашиглахгүй (Дүрэм 7)
+        setLiveUser(meMember);
+        setMembers([meMember]);
+        return;
+      }
+
+      const [family, familyChores, shop, done] = await Promise.all([
+        db.getFamilyMembers(client),
+        db.getFamilyChores(client),
+        db.getShopping(client, true),
+        client
+          .from("chore_done")
+          .select("chore_id, done_date, done_by, photo_path")
+          .gte("done_date", toISODate(addDays(today, -1)))
+          .lte("done_date", toISODate(addDays(today, DONE_RANGE_DAYS))),
+      ]);
+      if (done.error) throw new db.DbError(done.error.message, done.error.code);
+
+      const doneMap: Record<string, number> = {};
+      const photoPaths: Record<string, string> = {};
+      for (const r of done.data as { chore_id: number; done_date: string; done_by: string | null; photo_path: string | null }[]) {
+        const off = offsetFromISO(r.done_date, today);
+        if (off === null) continue;
+        const key = `${r.chore_id}|${off}`;
+        doneMap[key] = num(r.done_by) ?? UNKNOWN_MEMBER;
+        if (r.photo_path) photoPaths[key] = r.photo_path;
+      }
+      const urls = await getPhotoUrls(client, Object.values(photoPaths));
+
+      setLiveUser(meMember);
+      setMembers(
+        family.map((m) => ({
+          id: num(m.id)!, username: m.id === me.id ? me.username : "", name: m.name, role: m.role,
+          familyId: me.familyId, hasPin: m.pinSet,
+        })),
+      );
+      setChores(
+        familyChores.map((c) => ({
+          id: c.choreId,
+          title: c.title,
+          memberId: num(c.memberId),
+          mode: c.mode,
+          days: c.weekdays,
+          onceOffset: c.onceDate ? (offsetFromISO(c.onceDate, today) ?? undefined) : undefined,
+        })),
+      );
+      setDoneBy(doneMap);
+      setPhotos(Object.fromEntries(Object.entries(photoPaths).flatMap(([k, p]) => (urls[p] ? [[k, urls[p]]] : []))));
+      setItems(
+        shop.map((s) => ({
+          id: s.id, text: s.text, qty: s.qty ?? "", orderedBy: num(s.orderedBy),
+          got: s.got, gotBy: num(s.gotBy), gotAt: hm(s.gotAt),
+        })),
+      );
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  useEffect(() => {
+    if (live) void reload();
+  }, [live, reload]);
+
+  /** Supabase руу бичээд дахин уншина. Алдаа гарвал мессежийг дээд талд харуулна. */
+  const run = (op: () => Promise<unknown>) => {
+    void (async () => {
+      try {
+        await op();
+      } catch (e) {
+        setError(message(e));
+      }
+      await reload();
+    })();
+  };
+
+  /* ---------------- Хайлт, шүүлтүүр ---------------- */
+  const findChores = useCallback(
+    async (f: ChoreFilter): Promise<Set<number>> => {
+      const local = chores.filter(
+        (c) =>
+          (f.memberId === null || (f.memberId === "none" ? c.memberId === null : c.memberId === f.memberId)) &&
+          (f.mode === null || c.mode === f.mode),
+      );
+      if (!live) return new Set(local.filter((c) => contains(c.title, f.q)).map((c) => c.id));
+      // Supabase горим: нэрээр хайлтыг серверийн search_chores()-аар (pg_trgm index) хийнэ
+      const rows = await searchChores(sbRef.current ?? createClient(), {
+        q: f.q,
+        memberId: typeof f.memberId === "number" ? (uuidOf.current.get(f.memberId) ?? null) : null,
+        mode: f.mode,
+        limit: 200,
+      });
+      const hit = new Set(rows.map((r) => r.choreId));
+      return new Set(local.filter((c) => hit.has(c.id)).map((c) => c.id));
+    },
+    [chores, live],
+  );
+
+  const findItems = useCallback(
+    async (f: ShopFilter): Promise<Set<number>> => {
+      if (!live) {
+        return new Set(
+          items
+            .filter(
+              (s) =>
+                contains(s.text, f.q) &&
+                (f.status === "all" || (f.status === "got") === s.got) &&
+                (f.orderedBy === null || s.orderedBy === f.orderedBy),
+            )
+            .map((s) => s.id),
+        );
+      }
+      const rows = await searchShopping(sbRef.current ?? createClient(), {
+        q: f.q,
+        status: f.status,
+        orderedBy: f.orderedBy === null ? null : (uuidOf.current.get(f.orderedBy) ?? null),
+        limit: 200,
+      });
+      return new Set(rows.map((r) => r.id));
+    },
+    [items, live],
+  );
 
   const store: Store = {
+    live, loading, error,
+    clearError: () => setError(""),
     user, members, schedules, plans,
     memberName: (id) => members.find((m) => m.id === id)?.name ?? "—",
     rename(name) {
       setMembers((prev) => prev.map((m) => m.id === user.id ? { ...m, name } : m));
+      if (live) setLiveUser((prev) => ({ ...prev, name }));
     },
     saveDay(weekday, day) {
       setSchedules((prev) => ({ ...prev, [user.id]: { ...prev[user.id], [weekday]: day } }));
@@ -74,21 +306,59 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     chores,
     doneBy,
+    photos,
     items,
+    findChores,
+    findItems,
+
     addChores(input, memberIds) {
+      if (live) {
+        return run(() =>
+          db.addChore(sb(), {
+            title: input.title,
+            memberIds: memberIds.map((id) => toUuid(id)!),
+            mode: input.mode,
+            onceDate: input.mode === "once" ? dateOf(input.onceOffset ?? 0) : undefined,
+            weekdays: input.mode === "weekly" ? (input.days as db.Weekday[]) : undefined,
+          }),
+        );
+      }
       // Сонгосон гишүүн бүрт тусдаа ажил үүснэ (UC10).
       const created = memberIds.map((memberId) => ({ ...input, id: ++nextId.current, memberId }));
       setChores((prev) => [...prev, ...created]);
     },
     updateChore(id, input) {
+      if (live) {
+        return run(() =>
+          db.updateChore(sb(), id, {
+            title: input.title,
+            memberId: toUuid(input.memberId),
+            mode: input.mode,
+            onceDate: input.mode === "once" ? dateOf(input.onceOffset ?? 0) : undefined,
+            weekdays: input.mode === "weekly" ? (input.days as db.Weekday[]) : undefined,
+          }),
+        );
+      }
       setChores((prev) => prev.map((c) => (c.id === id ? { ...c, ...input } : c)));
     },
     deleteChore(id) {
+      if (live) {
+        return run(async () => {
+          // Ажлын зургууд Storage-д үлдэхгүйн тулд эхлээд замуудыг авна
+          const { data } = await sb().from("chore_done").select("photo_path").eq("chore_id", id).not("photo_path", "is", null);
+          await db.deleteChore(sb(), id);
+          const paths = (data ?? []).map((r: { photo_path: string }) => r.photo_path);
+          if (paths.length) await sb().storage.from("chore-photos").remove(paths);
+        });
+      }
       setChores((prev) => prev.filter((c) => c.id !== id));
       setDoneBy((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith(`${id}|`))));
     },
     toggleDone(choreId, dayOffset, by) {
       const key = `${choreId}|${dayOffset}`;
+      if (live) {
+        return run(() => toggleChoreDoneWithPhoto(sb(), choreId, dateOf(dayOffset), key in photos && key in doneBy));
+      }
       setDoneBy((prev) => {
         const next = { ...prev };
         if (key in next) delete next[key];
@@ -96,10 +366,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
     },
+    uploadPhoto(choreId, dayOffset, file) {
+      if (!live) return setError("Зураг оруулах нь Supabase холбогдсон үед л ажиллана.");
+      if (user.familyId === null) return;
+      const familyId = user.familyId;
+      run(() => uploadChorePhoto(sb(), file, { familyId, choreId, date: dateOf(dayOffset) }));
+    },
+    removePhoto(choreId, dayOffset) {
+      if (!live) return;
+      run(() => removeChorePhoto(sb(), choreId, dateOf(dayOffset)));
+    },
+
     addItem(text, qty, by) {
+      if (live) return run(() => db.addShoppingItem(sb(), { text, qty }));
       setItems((prev) => [...prev, { id: ++nextId.current, text, qty, orderedBy: by, got: false }]);
     },
     toggleGot(id, by, at) {
+      if (live) {
+        const item = items.find((s) => s.id === id);
+        return run(() => db.setShoppingGot(sb(), id, !item?.got));
+      }
       setItems((prev) =>
         prev.map((s) =>
           s.id !== id ? s : s.got ? { ...s, got: false, gotBy: null, gotAt: undefined } : { ...s, got: true, gotBy: by, gotAt: at },
@@ -107,9 +393,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       );
     },
     deleteItem(id) {
+      if (live) return run(() => db.deleteShoppingItem(sb(), id));
       setItems((prev) => prev.filter((s) => s.id !== id));
     },
     clearGot() {
+      if (live) {
+        const gotCount = items.filter((s) => s.got).length;
+        return run(async () => {
+          const removed = await db.clearGotShopping(sb());
+          if (removed < gotCount) {
+            throw new Error("Зарим барааг зөвхөн захисан хүн эсвэл эцэг эх цэвэрлэнэ.");
+          }
+        });
+      }
       setItems((prev) => prev.filter((s) => !s.got));
     },
   };

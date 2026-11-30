@@ -140,9 +140,12 @@ export function findMemberByUsername(username: string) {
   return members.find((m) => m.username === n) ?? null;
 }
 
-/** Тухайн өдөр хийх ажлууд: өдөр бүрийн, тэр гарагийн, тэр өдрийн нэг удаагийн. */
-export function choresOn(list: Chore[], dayOffset: number, weekday: number, familyId: number | null) {
-  const familyMemberIds = new Set(members.filter((m) => m.familyId === familyId).map((m) => m.id));
+/**
+ * Тухайн өдөр хийх ажлууд: өдөр бүрийн, тэр гарагийн, тэр өдрийн нэг удаагийн.
+ * `family` — гэр бүлийн гишүүд (store-ын members), Supabase горимд жишээ гишүүдээс ялгаатай.
+ */
+export function choresOn(list: Chore[], dayOffset: number, weekday: number, family: Member[]) {
+  const familyMemberIds = new Set(family.map((m) => m.id));
   return list.filter(
     (c) =>
       (c.memberId === null || familyMemberIds.has(c.memberId)) &&

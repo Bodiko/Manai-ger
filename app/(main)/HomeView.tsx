@@ -8,6 +8,48 @@ import { WEEKDAYS, WEEKDAYS_SHORT, choresOn, weekdayOf } from "@/lib/mock-data";
 import { useStore } from "@/lib/store";
 import { addDays, nowHM, useToday } from "@/lib/useToday";
 
+/**
+ * Хийсэн ажлын баталгааны зураг (шаардлагын 4.1: эцэг эх ажил хийгдсэнийг гэртээ ирэлгүй харна).
+ * Зурагтай бол жижиг зураг (дарахад томоор нээгдэнэ), хийсэн хүн эсвэл эцэг эх зураг нэмж / хасна.
+ */
+function ChorePhoto({ choreId, offset, title, canEdit }: { choreId: number; offset: number; title: string; canEdit: boolean }) {
+  const store = useStore();
+  const url = store.photos[`${choreId}|${offset}`];
+
+  if (url) {
+    return (
+      <span className="flex items-center gap-2">
+        <a href={url} target="_blank" rel="noreferrer" title="Зургийг томоор харах">
+          {/* eslint-disable-next-line @next/next/no-img-element -- Supabase-ийн түр (signed) URL */}
+          <img src={url} alt={`${title} — хийсэн зураг`} className="size-9 rounded-md border border-line object-cover" />
+        </a>
+        {canEdit && (
+          <button type="button" onClick={() => store.removePhoto(choreId, offset)} className="text-[12px] font-semibold text-danger hover:underline">
+            Хасах
+          </button>
+        )}
+      </span>
+    );
+  }
+  if (!canEdit) return null;
+  return (
+    <label className="cursor-pointer whitespace-nowrap rounded-md border border-line px-2 py-1 text-[12px] font-semibold hover:bg-bg focus-within:outline-2 focus-within:outline-dark">
+      + Зураг
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        aria-label={`${title} — хийсэн зураг оруулах`}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) store.uploadPhoto(choreId, offset, file);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
+
 export default function HomeView() {
   const today = useToday();
   const [addingPlan, setAddingPlan] = useState(false);
@@ -19,7 +61,8 @@ export default function HomeView() {
 
   const day = addDays(today, offset);
   const wd = weekdayOf(day);
-  const list = choresOn(store.chores, offset, wd, user.familyId)
+  const family = store.members.filter((m) => m.familyId === user.familyId);
+  const list = choresOn(store.chores, offset, wd, family)
     .map((c) => ({ c, by: store.doneBy[`${c.id}|${offset}`] }))
     .sort((a, b) => Number(!!a.by) - Number(!!b.by) || Number(b.c.memberId === user.id) - Number(a.c.memberId === user.id));
   const left = list.filter((x) => !x.by).length;
@@ -83,6 +126,7 @@ export default function HomeView() {
                       {by ? `${memberName(by)} хийсэн` : c.memberId ? memberName(c.memberId) : "Хэн ч хийж болно"}
                     </div>
                   </div>
+                  {by && store.live && <ChorePhoto choreId={c.id} offset={offset} title={c.title} canEdit={by === user.id || user.role === "parent"} />}
                   <Avatar name={c.memberId ? memberName(c.memberId) : "—"} />
                 </li>
               ))}
