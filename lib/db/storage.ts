@@ -13,7 +13,7 @@
  *   const urls = await getPhotoUrls(sb, rows.map((r) => r.photoPath));   // <img src={urls[path]} />
  *
  * ⚠ «Хийсэн» тэмдэглэгээг болиулахаас (toggleChoreDone) ӨМНӨ removeChorePhoto() дуудна,
- *   эс тэгвэл Storage-д эзэнгүй файл үлдэнэ. Эсвэл untoggleChoreDoneWithPhoto() ашиглана.
+ *   эс тэгвэл Storage-д эзэнгүй файл үлдэнэ. Эсвэл toggleChoreDoneWithPhoto() ашиглана.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DbError, toggleChoreDone, type ISODate } from "@/lib/db/queries";
