@@ -122,7 +122,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const numOf = useRef(new Map<string, number>());
   const uuidOf = useRef(new Map<number, string>());
   /** Хийсэн тэмдэглэлийн огноог тооцох «өнөөдөр» (хөтчийн цагаар, сүүлийн уншилтын үеийнх) */
-  const todayRef = useRef(addDays(new Date(), 0));
+  const todayRef = useRef<Date | null>(null);
 
   const sb = () => (sbRef.current ??= createClient());
   const toUuid = (n: number | null) => {
@@ -131,7 +131,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!u) throw new Error("Гишүүн олдсонгүй. Хуудсаа дахин ачаална уу.");
     return u;
   };
-  const dateOf = (offset: number) => toISODate(addDays(todayRef.current, offset));
+  const dateOf = (offset: number) => toISODate(addDays(todayRef.current ?? new Date(), offset));
 
   /** Supabase-ээс бүх өгөгдлийг дахин уншина. */
   const reload = useCallback(async () => {
@@ -149,9 +149,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return n;
     };
     try {
-      const me = await db.getMe(client);
+      // Нэвтрээгүй бол /login руу (нэвтрээгүй хүн me() функцийг дуудах эрхгүй)
+      const { data: session } = await client.auth.getSession();
+      const me = session.session ? await db.getMe(client) : null;
       if (!me) {
-        router.replace("/login"); // нэвтрээгүй
+        router.replace("/login");
         return;
       }
       const meMember: Member = {
