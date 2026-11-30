@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/Modal";
 import { Button, Card } from "@/components/ui";
-import { currentUser, memberName, type ShoppingItem } from "@/lib/mock-data";
+import { type ShoppingItem } from "@/lib/mock-data";
 import { useStore } from "@/lib/store";
 import { nowHM } from "@/lib/useToday";
 
@@ -11,8 +11,8 @@ type Dialog = { kind: "delete"; item: ShoppingItem } | { kind: "clear" } | null;
 
 // Захиалга (UC05, UC06): гэр бүлийн дэлгүүрийн нэг жагсаалт.
 export default function ShopView() {
-  const user = currentUser;
   const store = useStore();
+  const { user, memberName } = store;
   const [dialog, setDialog] = useState<Dialog>(null);
   const textRef = useRef<HTMLInputElement>(null);
 
