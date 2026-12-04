@@ -9,7 +9,7 @@ import { useToday } from "@/lib/useToday";
 export default function ScheduleView() {
   const today = useToday();
   const [selection, select] = useState<number | null>(null);
-  const { user, members, schedules } = useStore();
+  const { user, members, schedules, avatars } = useStore();
   if (!today) return <div aria-busy="true" />;
   const weekday = selection ?? weekdayOf(today);
   const family = members.filter((member) => member.familyId !== null && member.familyId === user.familyId);
@@ -35,7 +35,7 @@ export default function ScheduleView() {
               : end ? `${end} · ${day.place === "school" ? "Хичээл тарна" : "Ажил тарна"}` : "Тарах цаг оруулаагүй";
             return (
               <li key={member.id} className="flex items-center gap-3 py-3">
-                <Avatar name={member.name} />
+                <Avatar name={member.name} src={avatars[member.id]} />
                 <div className="min-w-0 flex-1"><b>{member.name}</b><div className="text-xs text-muted">{ROLE_NAMES[member.role]}</div></div>
                 <span className="text-right text-sm font-semibold">{status}</span>
               </li>

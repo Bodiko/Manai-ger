@@ -195,7 +195,7 @@ export default function ChoresView() {
               return (
                 <Card key={m.id}>
                   <div className="flex items-center gap-3 pb-3">
-                    <Avatar name={m.name} />
+                    <Avatar name={m.name} src={store.avatars[m.id]} />
                     <div>
                       <div className="text-[17px] font-bold">{m.name}</div>
                       <div className="text-xs text-muted">{ROLE_NAMES[m.role]}</div>

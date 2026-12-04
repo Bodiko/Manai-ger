@@ -22,7 +22,11 @@ export function Modal({
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // showModal() нь эхний товч (×) дээр фокус тавьдаг тул эхний бичих талбар руу шилжүүлнэ
+      dialog.querySelector<HTMLElement>("input:not([type=hidden]):not(.sr-only), textarea, select")?.focus();
+    }
   }, []);
 
   const width = size === "sm" ? "max-w-[400px]" : size === "lg" ? "max-w-[640px]" : "max-w-[540px]";
