@@ -19,7 +19,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { USE_MOCK } from "@/lib/auth-shared";
 import * as db from "@/lib/db/queries";
 import { searchChores, searchShopping } from "@/lib/db/search";
-import { getPhotoUrls, removeChorePhoto, toggleChoreDoneWithPhoto, uploadChorePhoto } from "@/lib/db/storage";
+import {
+  getAvatarUrls, getPhotoUrls, removeAvatar, removeChorePhoto, toggleChoreDoneWithPhoto, uploadAvatar, uploadChorePhoto,
+} from "@/lib/db/storage";
 import { readDemoMember } from "@/lib/demo-member";
 import {
   chores as initialChores, shopping as initialShopping, schedules as initialSchedules,
@@ -70,6 +72,10 @@ type Store = {
   doneBy: Record<string, number>;
   /** `${choreId}|${dayOffset}` → хийсэн ажлын зургийн түр URL (Supabase горимд) */
   photos: Record<string, string>;
+  /** Гишүүний id → профайлын зургийн түр URL */
+  avatars: Record<number, string>;
+  /** Өөрийн профайлын зургийг солих / хасах (4-р долоо хоног · Гишүүн 1) */
+  setAvatar: (file: File | null) => void;
   items: ShoppingItem[];
   addChores: (input: ChoreInput, memberIds: number[]) => void;
   updateChore: (id: number, input: ChoreInput & { memberId: number | null }) => void;
@@ -115,6 +121,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [chores, setChores] = useState<Chore[]>(live ? [] : initialChores);
   const [doneBy, setDoneBy] = useState<Record<string, number>>(live ? {} : { "14|0": 2 });
   const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [avatars, setAvatars] = useState<Record<number, string>>({});
   const [items, setItems] = useState<ShoppingItem[]>(live ? [] : initialShopping);
   const [members, setMembers] = useState<Member[]>(live ? [] : initialMembers);
   const [liveUser, setLiveUser] = useState<Member>(loadingUser);
@@ -177,7 +184,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       // schedule_days, lessons, plans-ийн RLS гэр бүлийнхээ мөрийг л буцаана
-      const [family, familyChores, shop, done, sched, lessonRes, planRes] = await Promise.all([
+      const [family, familyChores, shop, done, sched, lessonRes, planRes, avatarRes] = await Promise.all([
         db.getFamilyMembers(client),
         db.getFamilyChores(client),
         db.getShopping(client, true),
@@ -194,8 +201,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           .gte("plan_date", toISODate(addDays(today, -1)))
           .order("plan_date")
           .order("from_time"),
+        client.from("profiles").select("id, avatar_path").eq("family_id", me.familyId).not("avatar_path", "is", null),
       ]);
-      for (const res of [done, sched, lessonRes, planRes]) {
+      for (const res of [done, sched, lessonRes, planRes, avatarRes]) {
         if (res.error) throw new db.DbError(res.error.message, res.error.code);
       }
 
@@ -208,7 +216,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         doneMap[key] = num(r.done_by) ?? UNKNOWN_MEMBER;
         if (r.photo_path) photoPaths[key] = r.photo_path;
       }
-      const urls = await getPhotoUrls(client, Object.values(photoPaths));
+      const avatarRows = avatarRes.data as { id: string; avatar_path: string }[];
+      const [urls, avatarUrls] = await Promise.all([
+        getPhotoUrls(client, Object.values(photoPaths)),
+        getAvatarUrls(client, avatarRows.map((r) => r.avatar_path)),
+      ]);
 
       const lessonsOf = new Map<string, LessonRow[]>();
       for (const l of lessonRes.data as LessonRow[]) {
@@ -258,6 +270,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })),
       );
       setDoneBy(doneMap);
+      setAvatars(Object.fromEntries(avatarRows.flatMap((r) => (avatarUrls[r.avatar_path] ? [[num(r.id)!, avatarUrls[r.avatar_path]]] : []))));
       setPhotos(Object.fromEntries(Object.entries(photoPaths).flatMap(([k, p]) => (urls[p] ? [[k, urls[p]]] : []))));
       setItems(
         shop.map((s) => ({
@@ -394,6 +407,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     chores,
     doneBy,
     photos,
+    avatars,
+    setAvatar(file) {
+      if (file && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setError("Зөвхөн JPG, PNG, WEBP зураг оруулна уу");
+      if (file && file.size > 2 * 1024 * 1024) return setError("Зургийн хэмжээ 2 MB-аас ихгүй байна");
+      if (!live) {
+        // Жишээ горим: хөтөч дээр л харагдана, дахин ачаалахад арилна
+        setAvatars((prev) => {
+          const next = { ...prev };
+          if (next[user.id]) URL.revokeObjectURL(next[user.id]);
+          if (file) next[user.id] = URL.createObjectURL(file);
+          else delete next[user.id];
+          return next;
+        });
+        return;
+      }
+      const me = { id: toUuid(user.id)!, familyId: user.familyId };
+      run(() => (file ? uploadAvatar(sb(), file, me) : removeAvatar(sb())));
+    },
     items,
     findChores,
     findItems,

@@ -19,7 +19,7 @@ export function tabsFor(user: Member, shopCount: number): Tab[] {
   ];
 }
 
-export default function AppHeader({ user, shopCount }: { user: Member; shopCount: number }) {
+export default function AppHeader({ user, shopCount, avatarUrl }: { user: Member; shopCount: number; avatarUrl?: string }) {
   const pathname = usePathname();
   const tabs = tabsFor(user, shopCount);
 
@@ -47,7 +47,7 @@ export default function AppHeader({ user, shopCount }: { user: Member; shopCount
           })}
         </nav>
         <div className="flex items-center gap-2 font-semibold">
-          <Avatar name={user.name} />
+          <Avatar name={user.name} src={avatarUrl} />
           <span className="hidden sm:inline">{user.name}</span>
           <LogoutButton className="ml-1 hidden whitespace-nowrap rounded-md border border-line px-2.5 py-1 text-[13px] font-semibold text-muted hover:bg-bg hover:text-ink disabled:opacity-50 md:block" />
         </div>

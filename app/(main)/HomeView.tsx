@@ -127,7 +127,7 @@ export default function HomeView() {
                     </div>
                   </div>
                   {by && store.live && <ChorePhoto choreId={c.id} offset={offset} title={c.title} canEdit={by === user.id || user.role === "parent"} />}
-                  <Avatar name={c.memberId ? memberName(c.memberId) : "—"} />
+                  <Avatar name={c.memberId ? memberName(c.memberId) : "—"} src={c.memberId ? store.avatars[c.memberId] : undefined} />
                 </li>
               ))}
             </ul>
@@ -161,7 +161,7 @@ export default function HomeView() {
                     </div>
                     <div className="text-xs text-muted">{memberName(s.orderedBy)} захисан</div>
                   </div>
-                  <Avatar name={memberName(s.orderedBy)} />
+                  <Avatar name={memberName(s.orderedBy)} src={s.orderedBy ? store.avatars[s.orderedBy] : undefined} />
                 </li>
               ))}
             </ul>

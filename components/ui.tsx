@@ -51,8 +51,12 @@ export function CardTitle({ eyebrow, title, dark = false }: { eyebrow: string; t
   );
 }
 
-export function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
+export function Avatar({ name, size = "md", src }: { name: string; size?: "md" | "lg"; src?: string }) {
   const s = size === "lg" ? "size-[52px] text-base" : "size-8 text-[11px]";
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element -- Supabase-ийн түр (signed) URL
+    return <img src={src} alt="" aria-hidden className={`shrink-0 rounded-full border border-line object-cover ${s}`} />;
+  }
   return (
     <span aria-hidden className={`grid shrink-0 place-items-center rounded-full border border-line bg-soft font-bold text-muted ${s}`}>
       {name.slice(0, 2).toUpperCase()}

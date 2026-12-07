@@ -13,7 +13,7 @@ import { ROLE_NAMES, WEEKDAYS, familyName, finishTime, type Plan } from "@/lib/m
 type Dialog = { kind: "name" | "plan" } | { kind: "day"; weekday: number } | { kind: "delete"; plan: Plan };
 
 export default function ProfileView() {
-  const { user, plans, schedules, rename, deletePlan } = useStore();
+  const { user, plans, schedules, rename, deletePlan, avatars, setAvatar } = useStore();
   const today = useToday();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
@@ -24,12 +24,32 @@ export default function ProfileView() {
   return (
     <div className="flex flex-col gap-5">
       <Card className="flex flex-wrap items-center gap-4">
-        <Avatar name={user.name} size="lg" />
+        <Avatar name={user.name} size="lg" src={avatars[user.id]} />
         <div className="flex-1">
           <h1 className="text-[22px] font-extrabold">{user.name}</h1>
           <p className="text-[13px] text-muted">
             {ROLE_NAMES[user.role]} · {familyName(user.familyId)}
           </p>
+          <div className="mt-1 flex gap-3 text-[13px] font-semibold">
+            <label className="cursor-pointer hover:underline focus-within:underline">
+              {avatars[user.id] ? "Зураг солих" : "+ Зураг оруулах"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) setAvatar(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {avatars[user.id] && (
+              <button type="button" className="text-danger hover:underline" onClick={() => setAvatar(null)}>
+                Хасах
+              </button>
+            )}
+          </div>
         </div>
         <div className="flex gap-2.5">
           <Button variant="secondary" type="button" onClick={() => setDialog({ kind: "name" })}>
